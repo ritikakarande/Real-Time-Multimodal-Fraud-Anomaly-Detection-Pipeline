@@ -38,7 +38,7 @@ gateway, and continuously monitors for data drift to trigger retraining.
 |-------|---------------------------------------------------|----------------|
 | 1     | Architecture & project scaffold                   | ✅ Complete    |
 | 2     | Streaming ingestion & feature store (Kafka, Feast)| ✅ Complete    |
-| 3     | Model pipelines & MLflow tracking (LGBM/Torch/ONNX)| ⬜ Planned    |
+| 3     | Model pipelines & MLflow tracking (LGBM/Torch/ONNX)| ✅ Complete   |
 | 4     | Low-latency inference gateway (FastAPI + ONNX)    | ⬜ Planned     |
 | 5     | Drift monitoring & retraining (Evidently/Prometheus)| ⬜ Planned   |
 
@@ -113,6 +113,34 @@ consumer.run()
 The Feast repository lives in [`feature_store/`](feature_store/feature_store.yaml)
 (Redis online store, Parquet offline store); feature definitions are declared in
 [`src/fraud_pipeline/feature_store/definitions.py`](src/fraud_pipeline/feature_store/definitions.py).
+
+## Model training (Phase 3)
+
+A dual-branch multimodal model scores fraud risk:
+
+- **Tabular branch** — a LightGBM classifier over numeric transaction features.
+- **Text branch** — an embedder over `review_text` (a dependency-light hashing
+  embedder by default; an optional lazy HuggingFace Transformer backend for
+  `all-MiniLM-L6-v2` / `distilbert-base-uncased`) feeding a logistic head.
+- **Hybrid ensemble** — a logistic meta-learner stacks the two branch scores.
+
+Runs are tracked in MLflow (loss curve, ROC-AUC, PR-AUC, F1, feature
+importance); the tabular model is exported to ONNX for the Phase 4 gateway.
+
+```python
+from fraud_pipeline.models import generate_synthetic_dataset, split_dataset, train_hybrid
+from fraud_pipeline.models.registry import export_tabular_to_onnx, log_training_run
+
+splits = split_dataset(generate_synthetic_dataset(n_samples=5000, seed=42))
+result = train_hybrid(splits)                       # trains both branches + ensemble
+print(result.metrics)                               # val/test ROC-AUC, PR-AUC, F1
+
+onnx_path = export_tabular_to_onnx(result.model.tabular, n_features=6, path="models/onnx/tabular.onnx")
+log_training_run(result, params={"model_type": "hybrid_lgbm_text"},
+                 tracking_uri="file:./mlruns", onnx_path=onnx_path)
+```
+
+MLflow runs (`mlruns/`) and `*.onnx` artifacts are gitignored.
 
 ## License
 
