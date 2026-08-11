@@ -1,0 +1,42 @@
+# Default configuration for the Real-Time Multimodal Fraud & Anomaly
+# Detection Pipeline. Values here mirror the Pydantic schema in
+# `fraud_pipeline.config`; anything omitted falls back to the model defaults.
+environment: local
+
+# Phase 2 — Streaming ingestion
+kafka:
+  bootstrap_servers: localhost:9092
+  transactions_topic: transactions
+  consumer_group: fraud-pipeline
+  auto_offset_reset: latest
+
+# Phase 2 — Feature store
+feature_store:
+  repo_path: feature_repo
+  project: fraud_detection
+  online_store: redis
+  offline_store: file
+
+# Phase 3 — Model training & registry
+model:
+  name: fraud_classifier
+  framework: lightgbm
+  mlflow_tracking_uri: file:./mlruns
+  mlflow_experiment: fraud-detection
+  onnx_opset: 17
+  random_seed: 42
+
+# Phase 4 — Inference gateway
+serving:
+  host: 0.0.0.0
+  port: 8080
+  max_batch_size: 32
+  batch_timeout_ms: 5
+  model_path: models/fraud_classifier.onnx
+
+# Phase 5 — Drift monitoring & retraining
+monitoring:
+  drift_threshold: 0.3
+  reference_window: 5000
+  metrics_port: 9000
+  retrain_on_drift: true
