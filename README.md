@@ -37,7 +37,7 @@ gateway, and continuously monitors for data drift to trigger retraining.
 | Phase | Scope                                             | Status         |
 |-------|---------------------------------------------------|----------------|
 | 1     | Architecture & project scaffold                   | ✅ Complete    |
-| 2     | Streaming ingestion & feature store (Kafka, Feast)| ⬜ Planned     |
+| 2     | Streaming ingestion & feature store (Kafka, Feast)| ✅ Complete    |
 | 3     | Model pipelines & MLflow tracking (LGBM/Torch/ONNX)| ⬜ Planned    |
 | 4     | Low-latency inference gateway (FastAPI + ONNX)    | ⬜ Planned     |
 | 5     | Drift monitoring & retraining (Evidently/Prometheus)| ⬜ Planned   |
@@ -79,6 +79,40 @@ print(config.serving.port)      # 8080
 
 Override the config path with the `FRAUD_PIPELINE_CONFIG` environment variable,
 and the log level with `FRAUD_PIPELINE_LOG_LEVEL`.
+
+## Streaming ingestion (Phase 2)
+
+Bring up Kafka and Redis, then run the synthetic producer and the feature
+ingestion consumer:
+
+```bash
+# 1. Start local infra (Kafka + Redis)
+docker compose -f docker/docker-compose.yml up -d
+
+# 2. Register the Feast feature views (entity, batch + stream views)
+feast -c feature_store apply
+```
+
+```python
+from feast import FeatureStore
+from fraud_pipeline.streaming import (
+    TransactionGenerator, TransactionProducer, FeatureIngestionConsumer,
+)
+
+# Producer: publish synthetic transactions at 50 events/sec
+producer = TransactionProducer("localhost:9092", topic="transactions")
+producer.run(TransactionGenerator(seed=42), rate_per_sec=50, max_events=1000)
+
+# Consumer: ingest events and push online features into Feast/Redis
+consumer = FeatureIngestionConsumer(
+    "localhost:9092", topic="transactions", store=FeatureStore("feature_store"),
+)
+consumer.run()
+```
+
+The Feast repository lives in [`feature_store/`](feature_store/feature_store.yaml)
+(Redis online store, Parquet offline store); feature definitions are declared in
+[`src/fraud_pipeline/feature_store/definitions.py`](src/fraud_pipeline/feature_store/definitions.py).
 
 ## License
 

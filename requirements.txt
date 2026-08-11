@@ -1,0 +1,14 @@
+# Runtime dependencies for the fraud detection pipeline.
+# Pinned by lower bound; see pyproject.toml optional-dependencies for the
+# per-phase groupings. Install with:  pip install -r requirements.txt
+
+# Core
+pydantic>=2.5
+pyyaml>=6.0
+
+# Phase 2 — Streaming ingestion & feature store
+confluent-kafka>=2.3
+feast>=0.36
+redis>=5.0
+pandas>=2.0
+pyarrow>=14.0

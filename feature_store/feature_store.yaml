@@ -1,0 +1,18 @@
+# Feast feature store configuration for the fraud detection pipeline.
+#
+# Online store : Redis (low-latency reads for the inference gateway)
+# Offline store: local Parquet files (historical training data)
+#
+# Apply with:  feast -c feature_store apply
+project: fraud_detection
+provider: local
+registry: data/registry.db
+
+online_store:
+  type: redis
+  connection_string: "localhost:6379"
+
+offline_store:
+  type: file
+
+entity_key_serialization_version: 2
