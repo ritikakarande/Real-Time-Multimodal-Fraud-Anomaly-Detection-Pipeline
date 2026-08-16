@@ -164,11 +164,13 @@ docker compose -f docker/docker-compose.yml up --build
 
 ### Endpoints
 
-| Method | Path             | Description                                   |
-|--------|------------------|-----------------------------------------------|
-| GET    | `/health`        | Readiness: ONNX session + feature-store status |
-| POST   | `/predict`       | Score a single transaction                    |
-| POST   | `/predict/batch` | Score a batch of transactions                 |
+| Method | Path                   | Description                                     |
+|--------|------------------------|-------------------------------------------------|
+| GET    | `/health`              | Readiness: ONNX session + feature-store status  |
+| POST   | `/predict`             | Score a single transaction                      |
+| POST   | `/predict/batch`       | Score a batch of transactions                   |
+| GET    | `/metrics`             | Prometheus metrics                              |
+| POST   | `/demo/simulate-drift` | Simulate drift & publish alerts (dashboard demo)|
 
 ```bash
 curl -s localhost:8080/predict -H 'content-type: application/json' -d '{
@@ -227,6 +229,35 @@ locally with:
 ```bash
 python -m fraud_pipeline.monitoring.retrain_trigger --n-samples 5000
 ```
+
+## Web dashboard
+
+An interactive management dashboard (Vite + React + TypeScript + TailwindCSS +
+Recharts) lives in [`frontend/`](frontend/). It has four views:
+
+1. **Live Tester** — score a transaction and see a risk gauge + latency breakdown.
+2. **Stream Simulator** — play/pause a 500ms synthetic transaction stream with a
+   live risk feed.
+3. **Drift & Monitoring** — trigger `POST /demo/simulate-drift` and visualize K-S
+   p-values, distribution shift, and retraining alerts.
+4. **Model Lifecycle** — MLflow-style registry, metrics, feature importance, and
+   a retrain trigger.
+
+Run the API and the dashboard together:
+
+```bash
+# Terminal 1 — API (CORS enabled for the dashboard origin)
+uvicorn fraud_pipeline.serving.app:app --port 8080
+```
+
+```bash
+# Terminal 2 — dashboard dev server (http://localhost:5173)
+cd frontend && npm install && npm run dev
+```
+
+The dashboard talks to `http://localhost:8080` by default; override with a
+`VITE_API_BASE` environment variable. Build for production with
+`cd frontend && npm run build` (outputs `frontend/dist/`, gitignored).
 
 ## License
 

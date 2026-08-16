@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from fraud_pipeline.config import PipelineConfig, load_config
 from fraud_pipeline.logging_utils import get_logger
@@ -20,6 +21,7 @@ from fraud_pipeline.serving.schemas import (
     HealthResponse,
     PredictRequest,
     PredictResponse,
+    SimulateDriftRequest,
 )
 
 logger = get_logger(__name__)
@@ -32,6 +34,7 @@ def create_app(
     store: Any | None = None,
     threshold: float = 0.5,
     metrics: MonitoringMetrics | None = None,
+    cors_origins: list[str] | None = None,
 ) -> FastAPI:
     """Build the FastAPI gateway.
 
@@ -63,6 +66,16 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    # Allow the web dashboard (a separate origin) to call the API.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins or ["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     # Expose collaborators for introspection/testing.
     app.state.engine = engine
     app.state.batcher = batcher
@@ -96,6 +109,36 @@ def create_app(
     @app.get("/metrics")
     async def prometheus_metrics() -> Response:
         return Response(content=metrics.render(), media_type=CONTENT_TYPE)
+
+    @app.post("/demo/simulate-drift")
+    async def simulate_drift(req: SimulateDriftRequest) -> dict[str, Any]:
+        """Simulate a drifted feature batch, publish gauges, and decide retrain."""
+
+        from fraud_pipeline.monitoring.drift import DriftResult
+        from fraud_pipeline.monitoring.retrain_trigger import RetrainTrigger
+        from fraud_pipeline.serving.demo import simulate_drift as _simulate
+
+        sim = _simulate(intensity=req.intensity, seed=req.seed)
+        result = DriftResult(
+            n_features=sim["n_features"],
+            drifted_features_count=sim["drifted_features_count"],
+            dataset_drift_share=sim["dataset_drift_share"],
+            dataset_drift=sim["dataset_drift"],
+            feature_p_values=sim["feature_p_values"],
+            drifted_features=sim["drifted_features"],
+            prediction_drift=sim["prediction_drift"],
+        )
+        metrics.update_drift(result)
+        decision = RetrainTrigger().evaluate(result)
+        return {
+            "drift": result.as_dict(),
+            "decision": {
+                "should_retrain": decision.should_retrain,
+                "reasons": decision.reasons,
+            },
+            "features": sim["features"],
+            "distributions": sim["distributions"],
+        }
 
     return app
 

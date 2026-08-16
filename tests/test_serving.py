@@ -204,3 +204,22 @@ def test_predict_batch(client: TestClient) -> None:
     assert len(body["predictions"]) == 3
     assert body["predictions"][0]["is_fraud"] is True
     assert body["predictions"][1]["is_fraud"] is False
+
+
+def test_cors_headers_allow_dashboard_origin(client: TestClient) -> None:
+    resp = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "*"
+
+
+def test_simulate_drift_endpoint(client: TestClient) -> None:
+    resp = client.post("/demo/simulate-drift", json={"intensity": 3.0, "seed": 1})
+    assert resp.status_code == 200
+    body = resp.json()
+
+    assert body["drift"]["dataset_drift"] is True
+    assert "amount" in body["drift"]["drifted_features"]
+    assert body["decision"]["should_retrain"] is True
+    assert len(body["features"]) == 6
+    # 20 histogram buckets (21 bin edges) for the amount distribution.
+    assert len(body["distributions"]["amount"]) == 20

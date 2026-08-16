@@ -62,6 +62,13 @@ class HealthResponse(BaseModel):
     model_path: str | None
 
 
+class SimulateDriftRequest(BaseModel):
+    """Parameters for the demo drift simulation endpoint."""
+
+    intensity: float = Field(default=3.0, ge=0.0, le=20.0)
+    seed: int | None = None
+
+
 __all__ = [
     "PredictRequest",
     "BatchPredictRequest",
@@ -69,4 +76,5 @@ __all__ = [
     "PredictResponse",
     "BatchPredictResponse",
     "HealthResponse",
+    "SimulateDriftRequest",
 ]
