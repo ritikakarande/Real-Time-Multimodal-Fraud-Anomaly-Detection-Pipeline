@@ -58,8 +58,9 @@ serving = [
 ]
 # Phase 5 — Drift monitoring & retraining triggers
 monitoring = [
-    "evidently>=0.4",
+    "evidently>=0.7",
     "prometheus-client>=0.19",
+    "pandas>=2.0",
 ]
 # Local development & testing
 dev = [

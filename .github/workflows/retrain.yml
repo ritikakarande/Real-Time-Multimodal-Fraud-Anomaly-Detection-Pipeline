@@ -1,0 +1,63 @@
+name: Drift-Triggered Retraining
+
+# Runs the retraining pipeline when drift is detected (via repository_dispatch
+# from the monitoring job), on a weekly schedule, or manually.
+on:
+  workflow_dispatch:
+    inputs:
+      n_samples:
+        description: "Number of synthetic training samples"
+        required: false
+        default: "5000"
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+  repository_dispatch:
+    types: [drift-detected]
+
+permissions:
+  contents: read
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[training,monitoring,dev]"
+
+      - name: Run test suite
+        run: pytest -q
+
+      - name: Retrain, export ONNX, and log to MLflow
+        env:
+          MLFLOW_ALLOW_FILE_STORE: "true"
+        run: |
+          python -m fraud_pipeline.monitoring.retrain_trigger \
+            --n-samples "${{ github.event.inputs.n_samples || 5000 }}" \
+            --output-dir models/onnx \
+            --tracking-uri "file:./mlruns"
+
+      - name: Upload model artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrained-model
+          path: |
+            models/onnx/**
+          if-no-files-found: error
+
+      - name: Upload MLflow runs
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-runs
+          path: mlruns/**
+          if-no-files-found: warn

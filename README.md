@@ -40,7 +40,7 @@ gateway, and continuously monitors for data drift to trigger retraining.
 | 2     | Streaming ingestion & feature store (Kafka, Feast)| ✅ Complete    |
 | 3     | Model pipelines & MLflow tracking (LGBM/Torch/ONNX)| ✅ Complete   |
 | 4     | Low-latency inference gateway (FastAPI + ONNX)    | ✅ Complete    |
-| 5     | Drift monitoring & retraining (Evidently/Prometheus)| ⬜ Planned   |
+| 5     | Drift monitoring & retraining (Evidently/Prometheus)| ✅ Complete  |
 
 ## Getting started
 
@@ -190,6 +190,43 @@ curl -s localhost:8080/predict -H 'content-type: application/json' -d '{
 
 Missing historical aggregates are looked up from Feast (`feature_source: "feast"`),
 taken from the request when supplied (`"request"`), or defaulted (`"fallback"`).
+
+## Drift monitoring & retraining (Phase 5)
+
+`DriftAnalyzer` (Evidently AI) compares a current inference batch against a
+reference baseline and reports the dataset drift share, drifted-feature count,
+and per-feature K-S p-values. The gateway exposes Prometheus metrics at
+`/metrics`, and `RetrainTrigger` fires a retrain when drift breaches thresholds.
+
+```python
+from fraud_pipeline.monitoring import DriftAnalyzer, RetrainTrigger, build_reference_dataset
+
+reference = build_reference_dataset(n_samples=5000, seed=42)
+result = DriftAnalyzer(prediction_column="prediction").analyze(reference, current_batch)
+
+decision = RetrainTrigger(drift_share_threshold=0.30).evaluate(result)
+if decision.should_retrain:
+    print("Retraining:", decision.reasons)
+```
+
+Prometheus metrics exposed by the gateway:
+
+| Metric | Type | Meaning |
+|--------|------|---------|
+| `data_drift_score` | Gauge | Overall dataset drift share |
+| `drifted_features_count` | Gauge | Features exceeding the drift threshold |
+| `prediction_drift_detected` | Gauge | 1 if the prediction column drifted |
+| `prediction_requests_total` | Counter | Inference requests (by `decision`) |
+| `prediction_latency_seconds` | Histogram | Inference latency distribution |
+
+Retraining is automated via [`.github/workflows/retrain.yml`](.github/workflows/retrain.yml)
+— triggered on drift (`repository_dispatch`), weekly, or manually — which runs
+the test suite, retrains, exports a fresh ONNX model, and logs to MLflow. Run it
+locally with:
+
+```bash
+python -m fraud_pipeline.monitoring.retrain_trigger --n-samples 5000
+```
 
 ## License
 

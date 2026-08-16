@@ -6,10 +6,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 
 from fraud_pipeline.config import PipelineConfig, load_config
 from fraud_pipeline.logging_utils import get_logger
+from fraud_pipeline.monitoring.metrics import CONTENT_TYPE, MonitoringMetrics
 from fraud_pipeline.serving.batcher import DynamicBatcher
 from fraud_pipeline.serving.engine import ONNXInferenceEngine
 from fraud_pipeline.serving.pipeline import ScoringPipeline
@@ -30,6 +31,7 @@ def create_app(
     batcher: DynamicBatcher | None = None,
     store: Any | None = None,
     threshold: float = 0.5,
+    metrics: MonitoringMetrics | None = None,
 ) -> FastAPI:
     """Build the FastAPI gateway.
 
@@ -45,6 +47,7 @@ def create_app(
         batch_timeout_ms=config.serving.batch_timeout_ms,
     )
     pipeline = ScoringPipeline(engine, batcher=batcher, store=store, threshold=threshold)
+    metrics = metrics or MonitoringMetrics()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -64,6 +67,7 @@ def create_app(
     app.state.engine = engine
     app.state.batcher = batcher
     app.state.pipeline = pipeline
+    app.state.metrics = metrics
 
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
@@ -76,12 +80,22 @@ def create_app(
 
     @app.post("/predict", response_model=PredictResponse)
     async def predict(req: PredictRequest) -> PredictResponse:
-        return await pipeline.score(req)
+        response = await pipeline.score(req)
+        metrics.observe_prediction(response.latency.total_ms / 1000.0, response.is_fraud)
+        return response
 
     @app.post("/predict/batch", response_model=BatchPredictResponse)
     async def predict_batch(req: BatchPredictRequest) -> BatchPredictResponse:
         predictions = await pipeline.score_batch(req.instances)
+        for prediction in predictions:
+            metrics.observe_prediction(
+                prediction.latency.total_ms / 1000.0, prediction.is_fraud
+            )
         return BatchPredictResponse(predictions=predictions, count=len(predictions))
+
+    @app.get("/metrics")
+    async def prometheus_metrics() -> Response:
+        return Response(content=metrics.render(), media_type=CONTENT_TYPE)
 
     return app
 
