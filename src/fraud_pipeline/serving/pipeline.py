@@ -15,8 +15,8 @@ from typing import Any
 
 import numpy as np
 
+from fraud_pipeline.features import TABULAR_FEATURE_COLUMNS
 from fraud_pipeline.logging_utils import get_logger
-from fraud_pipeline.models.dataset import TABULAR_FEATURE_COLUMNS
 from fraud_pipeline.schemas import MERCHANT_CATEGORIES
 from fraud_pipeline.serving.batcher import DynamicBatcher
 from fraud_pipeline.serving.engine import ONNXInferenceEngine

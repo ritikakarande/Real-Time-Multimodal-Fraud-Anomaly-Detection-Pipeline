@@ -15,22 +15,13 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
+from fraud_pipeline.features import (
+    BASE_TABULAR_COLUMNS,
+    LABEL_COLUMN,
+    TABULAR_FEATURE_COLUMNS,
+    TEXT_COLUMN,
+)
 from fraud_pipeline.schemas import MERCHANT_CATEGORIES
-
-LABEL_COLUMN = "is_fraud"
-TEXT_COLUMN = "review_text"
-
-# Base tabular columns present in the raw dataset.
-BASE_TABULAR_COLUMNS = ["amount", "txn_count_30d", "avg_amount_30d"]
-# Full tabular feature vector after :func:`engineer_features`.
-TABULAR_FEATURE_COLUMNS = [
-    "amount",
-    "txn_count_30d",
-    "avg_amount_30d",
-    "amount_to_avg_ratio",
-    "log_amount",
-    "merchant_code",
-]
 
 _LEGIT_REVIEWS = (
     "great service, fast delivery",

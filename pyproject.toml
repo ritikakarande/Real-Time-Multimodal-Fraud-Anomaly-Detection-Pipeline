@@ -55,6 +55,7 @@ serving = [
     "uvicorn[standard]>=0.27",
     "onnxruntime>=1.17",
     "numpy>=1.24",
+    "prometheus-client>=0.19",
 ]
 # Phase 5 — Drift monitoring & retraining triggers
 monitoring = [

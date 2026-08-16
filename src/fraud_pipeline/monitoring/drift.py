@@ -10,13 +10,15 @@ the serving app that depends on the monitoring package) never pulls it in.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import pandas as pd
 
+from fraud_pipeline.features import TABULAR_FEATURE_COLUMNS
 from fraud_pipeline.logging_utils import get_logger
-from fraud_pipeline.models.dataset import TABULAR_FEATURE_COLUMNS
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    import pandas as pd
 
 logger = get_logger(__name__)
 
