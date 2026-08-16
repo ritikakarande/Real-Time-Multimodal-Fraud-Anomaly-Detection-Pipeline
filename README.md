@@ -39,7 +39,7 @@ gateway, and continuously monitors for data drift to trigger retraining.
 | 1     | Architecture & project scaffold                   | ✅ Complete    |
 | 2     | Streaming ingestion & feature store (Kafka, Feast)| ✅ Complete    |
 | 3     | Model pipelines & MLflow tracking (LGBM/Torch/ONNX)| ✅ Complete   |
-| 4     | Low-latency inference gateway (FastAPI + ONNX)    | ⬜ Planned     |
+| 4     | Low-latency inference gateway (FastAPI + ONNX)    | ✅ Complete    |
 | 5     | Drift monitoring & retraining (Evidently/Prometheus)| ⬜ Planned   |
 
 ## Getting started
@@ -141,6 +141,55 @@ log_training_run(result, params={"model_type": "hybrid_lgbm_text"},
 ```
 
 MLflow runs (`mlruns/`) and `*.onnx` artifacts are gitignored.
+
+## Inference gateway (Phase 4)
+
+A FastAPI service scores transactions in real time. It enriches each request
+with Feast online features (falling back to safe defaults when Redis is
+unreachable) and runs the ONNX tabular model through an async **dynamic
+batcher** that coalesces concurrent requests into single tensor evaluations
+(max batch 32 / 5ms window).
+
+Run it locally:
+
+```bash
+uvicorn fraud_pipeline.serving.app:app --host 0.0.0.0 --port 8080
+```
+
+Or with the full stack (Kafka + Redis + gateway):
+
+```bash
+docker compose -f docker/docker-compose.yml up --build
+```
+
+### Endpoints
+
+| Method | Path             | Description                                   |
+|--------|------------------|-----------------------------------------------|
+| GET    | `/health`        | Readiness: ONNX session + feature-store status |
+| POST   | `/predict`       | Score a single transaction                    |
+| POST   | `/predict/batch` | Score a batch of transactions                 |
+
+```bash
+curl -s localhost:8080/predict -H 'content-type: application/json' -d '{
+  "user_id": "user_00001", "amount": 4200.0,
+  "merchant_category": "money_transfer", "review_text": "unauthorized charge"
+}'
+```
+
+```json
+{
+  "user_id": "user_00001",
+  "fraud_probability": 0.94,
+  "is_fraud": true,
+  "threshold": 0.5,
+  "feature_source": "fallback",
+  "latency": {"feature_ms": 0.1, "inference_ms": 1.2, "total_ms": 1.3}
+}
+```
+
+Missing historical aggregates are looked up from Feast (`feature_source: "feast"`),
+taken from the request when supplied (`"request"`), or defaulted (`"fallback"`).
 
 ## License
 

@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+
+# Multi-stage build for the low-latency inference gateway. The builder installs
+# the package with its serving extras into a virtualenv; the final stage copies
+# only that venv into a slim runtime image to keep it small.
+
+# ---- builder ---------------------------------------------------------------
+FROM python:3.12-slim AS builder
+
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /build
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Install dependencies first (better layer caching), then the package itself.
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --upgrade pip && pip install ".[serving]"
+
+# ---- runtime ---------------------------------------------------------------
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/opt/venv/bin:$PATH" \
+    FRAUD_PIPELINE_CONFIG=/app/configs/pipeline.yaml
+
+# Run as a non-root user.
+RUN useradd --create-home --uid 10001 appuser
+WORKDIR /app
+
+# Copy the pre-built virtualenv and application code/config.
+COPY --from=builder /opt/venv /opt/venv
+COPY src ./src
+COPY configs ./configs
+COPY feature_store ./feature_store
+
+USER appuser
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health').status==200 else 1)"
+
+CMD ["uvicorn", "fraud_pipeline.serving.app:app", "--host", "0.0.0.0", "--port", "8080"]

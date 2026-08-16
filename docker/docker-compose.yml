@@ -1,8 +1,8 @@
 # Local development stack for the fraud detection pipeline.
 #
-# This scaffold wires up the streaming and caching backends the later phases
-# depend on (Kafka for ingestion, Redis for the Feast online store). The
-# application services (inference gateway, trainer) are added in Phases 3-5.
+# Orchestrates the streaming/caching backends (Kafka for ingestion, Redis for
+# the Feast online store) and the FastAPI inference gateway. Run from the repo
+# root:  docker compose -f docker/docker-compose.yml up --build
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.0
@@ -27,3 +27,19 @@ services:
     image: redis:7.2-alpine
     ports:
       - "6379:6379"
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.serving
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
+      - kafka
+    environment:
+      # Point the Feast online store at the compose Redis service.
+      FRAUD_PIPELINE_LOG_LEVEL: INFO
+    volumes:
+      # Mount trained ONNX models into the container (gitignored on the host).
+      - ../models:/app/models:ro
